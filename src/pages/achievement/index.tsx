@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import classnames from 'classnames';
 import styles from './index.module.scss';
 import AchievementBadge from '@/components/AchievementBadge';
 import { achievements } from '@/data/achievements';
+import { useFilteredList } from '@/hooks/useFilteredList';
 import type { Achievement } from '@/types';
 
 const categoryOptions = [
@@ -15,35 +16,34 @@ const categoryOptions = [
   { id: 'health', label: '健康' },
 ];
 
-const AchievementPage: React.FC = () => {
-  const [activeCategory, setActiveCategory] = useState('all');
-  const [filteredAchievements, setFilteredAchievements] = useState<Achievement[]>(achievements);
+interface AchievementFilters {
+  activeCategory: string;
+}
 
-  useEffect(() => {
-    filterAchievements();
-  }, [activeCategory]);
+const AchievementPage: React.FC = () => {
+  const { filteredList: filteredAchievements, filters, updateFilter, sourceData } =
+    useFilteredList<Achievement, AchievementFilters>({
+      initialData: achievements,
+      initialFilters: { activeCategory: 'all' },
+      filterFn: (data, { activeCategory }) => {
+        if (activeCategory !== 'all') {
+          return data.filter((a) => a.category === activeCategory);
+        }
+        return data;
+      },
+      logPrefix: '[AchievementPage]',
+      enablePullDownRefresh: false,
+    });
+
+  const activeCategory = filters.activeCategory;
 
   useDidShow(() => {
     console.log('[AchievementPage] 页面显示');
   });
 
-  const filterAchievements = () => {
-    let filtered = achievements;
-    if (activeCategory !== 'all') {
-      filtered = achievements.filter((a) => a.category === activeCategory);
-    }
-    console.log(
-      '[AchievementPage] 筛选成就，分类:',
-      activeCategory,
-      '数量:',
-      filtered.length
-    );
-    setFilteredAchievements(filtered);
-  };
-
   const handleCategoryClick = (categoryId: string) => {
     console.log('[AchievementPage] 点击分类:', categoryId);
-    setActiveCategory(categoryId);
+    updateFilter('activeCategory', categoryId);
   };
 
   const unlockedCount = achievements.filter((a) => a.isUnlocked).length;

@@ -5,36 +5,44 @@ import classnames from 'classnames';
 import styles from './index.module.scss';
 import WorkerCard from '@/components/WorkerCard';
 import { workers, industryTags } from '@/data/workers';
+import { useFilteredList } from '@/hooks/useFilteredList';
 import type { Worker, IndustryType } from '@/types';
 
+interface CircleFilters {
+  activeTab: IndustryType | 'all';
+}
+
 const CirclePage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<IndustryType | 'all'>('all');
-  const [filteredWorkers, setFilteredWorkers] = useState(workers);
+  const {
+    filteredList: filteredWorkers,
+    filters,
+    updateFilter,
+    sourceData: localWorkers,
+    setSourceData: setLocalWorkers,
+  } = useFilteredList<Worker, CircleFilters>({
+    initialData: workers,
+    initialFilters: { activeTab: 'all' },
+    filterFn: (data, { activeTab }) => {
+      if (activeTab !== 'all') {
+        return data.filter((w) => w.industry === activeTab);
+      }
+      return data;
+    },
+    logPrefix: '[CirclePage]',
+  });
+
+  const activeTab = filters.activeTab;
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [showRecordModal, setShowRecordModal] = useState(false);
-  const [localWorkers, setLocalWorkers] = useState(workers);
-
-  useEffect(() => {
-    filterWorkers();
-  }, [activeTab]);
 
   useDidShow(() => {
     console.log('[CirclePage] 页面显示');
   });
 
-  const filterWorkers = () => {
-    let filtered = localWorkers;
-    if (activeTab !== 'all') {
-      filtered = localWorkers.filter((w) => w.industry === activeTab);
-    }
-    console.log('[CirclePage] 筛选工友，行业:', activeTab, '数量:', filtered.length);
-    setFilteredWorkers(filtered);
-  };
-
   const handleTabClick = (tab: IndustryType | 'all') => {
     console.log('[CirclePage] 点击行业标签:', tab);
-    setActiveTab(tab);
+    updateFilter('activeTab', tab);
   };
 
   const handleWorkerClick = (worker: Worker) => {
@@ -99,25 +107,6 @@ const CirclePage: React.FC = () => {
 
     setRecordingTime(0);
   };
-
-  const handlePullDownRefresh = () => {
-    console.log('[CirclePage] 下拉刷新');
-    setTimeout(() => {
-      filterWorkers();
-      Taro.stopPullDownRefresh();
-    }, 1000);
-  };
-
-  useEffect(() => {
-    if (typeof Taro.onPullDownRefresh === 'function') {
-      Taro.onPullDownRefresh(handlePullDownRefresh);
-      return () => {
-        if (typeof Taro.offPullDownRefresh === 'function') {
-          Taro.offPullDownRefresh(handlePullDownRefresh);
-        }
-      };
-    }
-  }, []);
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);

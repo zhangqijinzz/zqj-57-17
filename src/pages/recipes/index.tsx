@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import { View, Text, Button, ScrollView, Input, Image } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import classnames from 'classnames';
@@ -6,6 +6,7 @@ import styles from './index.module.scss';
 import RecipeCard from '@/components/RecipeCard';
 import { recipes } from '@/data/recipes';
 import { useAppStore } from '@/store/useAppStore';
+import { useFilteredList } from '@/hooks/useFilteredList';
 import type { Recipe, NightShiftStage } from '@/types';
 
 const stageOptions: { type: NightShiftStage; label: string; icon: string }[] = [
@@ -29,44 +30,45 @@ const stageTips: Record<NightShiftStage, string> = {
   pre_sleep: '💡 即将下班，选择助眠食物，帮助你更好地休息',
 };
 
+interface RecipesFilters {
+  activeStage: NightShiftStage | 'all';
+  activeCategory: string;
+}
+
 const RecipesPage: React.FC = () => {
-  const [activeStage, setActiveStage] = useState<NightShiftStage | 'all'>('all');
-  const [activeCategory, setActiveCategory] = useState<string>('all');
-  const [filteredRecipes, setFilteredRecipes] = useState<Recipe[]>(recipes);
+  const {
+    filteredList: filteredRecipes,
+    filters,
+    updateFilter,
+    setFilters,
+    sourceData: localRecipes,
+    setSourceData: setLocalRecipes,
+  } = useFilteredList<Recipe, RecipesFilters>({
+    initialData: recipes,
+    initialFilters: { activeStage: 'all', activeCategory: 'all' },
+    filterFn: (data, { activeStage, activeCategory }) => {
+      let filtered = data;
+      if (activeCategory !== 'all') {
+        filtered = filtered.filter((r) => r.category === activeCategory);
+      }
+      if (activeStage !== 'all') {
+        filtered = filtered.filter((r) => r.suitableStage.includes(activeStage));
+      }
+      return filtered;
+    },
+    logPrefix: '[RecipesPage]',
+  });
+
+  const activeStage = filters.activeStage;
+  const activeCategory = filters.activeCategory;
+
   const [showShareModal, setShowShareModal] = useState(false);
   const [shareDescription, setShareDescription] = useState('');
   const [shareImage, setShareImage] = useState<string>('');
-  const [localRecipes, setLocalRecipes] = useState<Recipe[]>(recipes);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [lastSharedId, setLastSharedId] = useState<string>('');
   const [switchInfo, setSwitchInfo] = useState<{ stage: string; category: string } | null>(null);
   const { currentStage, stageLabels } = useAppStore();
-
-  const filterRecipes = useCallback(() => {
-    let filtered = localRecipes;
-
-    if (activeCategory !== 'all') {
-      filtered = filtered.filter((r) => r.category === activeCategory);
-    }
-
-    if (activeStage !== 'all') {
-      filtered = filtered.filter((r) => r.suitableStage.includes(activeStage));
-    }
-
-    console.log(
-      '[RecipesPage] 筛选食谱，阶段:',
-      activeStage,
-      '分类:',
-      activeCategory,
-      '数量:',
-      filtered.length
-    );
-    setFilteredRecipes(filtered);
-  }, [activeStage, activeCategory, localRecipes]);
-
-  useEffect(() => {
-    filterRecipes();
-  }, [filterRecipes]);
 
   useDidShow(() => {
     console.log('[RecipesPage] 页面显示');
@@ -74,12 +76,12 @@ const RecipesPage: React.FC = () => {
 
   const handleStageClick = (stage: NightShiftStage | 'all') => {
     console.log('[RecipesPage] 点击阶段:', stage);
-    setActiveStage(stage);
+    updateFilter('activeStage', stage);
   };
 
   const handleCategoryClick = (category: string) => {
     console.log('[RecipesPage] 点击分类:', category);
-    setActiveCategory(category);
+    updateFilter('activeCategory', category);
   };
 
   const handleRecipeClick = (recipe: Recipe) => {
@@ -204,11 +206,12 @@ const RecipesPage: React.FC = () => {
       setSwitchInfo(null);
     }
 
-    if (stageSwitched) {
-      setActiveStage(targetStage);
-    }
-    if (categorySwitched) {
-      setActiveCategory(targetCategory);
+    if (stageSwitched || categorySwitched) {
+      setFilters((prev) => ({
+        ...prev,
+        activeStage: targetStage,
+        activeCategory: targetCategory,
+      }));
     }
 
     setShowShareModal(false);
@@ -229,25 +232,6 @@ const RecipesPage: React.FC = () => {
     setShowSuccessModal(false);
     setSwitchInfo(null);
   };
-
-  const handlePullDownRefresh = () => {
-    console.log('[RecipesPage] 下拉刷新');
-    setTimeout(() => {
-      filterRecipes();
-      Taro.stopPullDownRefresh();
-    }, 1000);
-  };
-
-  useEffect(() => {
-    if (typeof Taro.onPullDownRefresh === 'function') {
-      Taro.onPullDownRefresh(handlePullDownRefresh);
-      return () => {
-        if (typeof Taro.offPullDownRefresh === 'function') {
-          Taro.offPullDownRefresh(handlePullDownRefresh);
-        }
-      };
-    }
-  }, []);
 
   const getStageTip = (): string => {
     if (activeStage === 'all') {

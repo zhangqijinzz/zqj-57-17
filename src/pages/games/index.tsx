@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import classnames from 'classnames';
 import styles from './index.module.scss';
 import GameCard from '@/components/GameCard';
 import { games } from '@/data/games';
+import { useFilteredList } from '@/hooks/useFilteredList';
 import type { Game } from '@/types';
 
 const categories = [
@@ -16,31 +17,38 @@ const categories = [
   { id: '休闲', label: '休闲' },
 ];
 
-const GamesPage: React.FC = () => {
-  const [activeCategory, setActiveCategory] = useState('all');
-  const [filteredGames, setFilteredGames] = useState<Game[]>(games);
-  const [localGames, setLocalGames] = useState<Game[]>(games);
+interface GamesFilters {
+  activeCategory: string;
+}
 
-  useEffect(() => {
-    filterGames();
-  }, [activeCategory]);
+const GamesPage: React.FC = () => {
+  const {
+    filteredList: filteredGames,
+    filters,
+    updateFilter,
+    sourceData: localGames,
+    setSourceData: setLocalGames,
+  } = useFilteredList<Game, GamesFilters>({
+    initialData: games,
+    initialFilters: { activeCategory: 'all' },
+    filterFn: (data, { activeCategory }) => {
+      if (activeCategory !== 'all') {
+        return data.filter((g) => g.category === activeCategory);
+      }
+      return data;
+    },
+    logPrefix: '[GamesPage]',
+  });
+
+  const activeCategory = filters.activeCategory;
 
   useDidShow(() => {
     console.log('[GamesPage] 页面显示');
   });
 
-  const filterGames = () => {
-    let filtered = localGames;
-    if (activeCategory !== 'all') {
-      filtered = localGames.filter((g) => g.category === activeCategory);
-    }
-    console.log('[GamesPage] 筛选游戏，分类:', activeCategory, '数量:', filtered.length);
-    setFilteredGames(filtered);
-  };
-
   const handleCategoryClick = (categoryId: string) => {
     console.log('[GamesPage] 点击分类:', categoryId);
-    setActiveCategory(categoryId);
+    updateFilter('activeCategory', categoryId);
   };
 
   const handleGameClick = (game: Game) => {
@@ -56,25 +64,6 @@ const GamesPage: React.FC = () => {
       url: `/pages/game-detail/index?id=${game.id}`,
     });
   };
-
-  const handlePullDownRefresh = () => {
-    console.log('[GamesPage] 下拉刷新');
-    setTimeout(() => {
-      filterGames();
-      Taro.stopPullDownRefresh();
-    }, 1000);
-  };
-
-  useEffect(() => {
-    if (typeof Taro.onPullDownRefresh === 'function') {
-      Taro.onPullDownRefresh(handlePullDownRefresh);
-      return () => {
-        if (typeof Taro.offPullDownRefresh === 'function') {
-          Taro.offPullDownRefresh(handlePullDownRefresh);
-        }
-      };
-    }
-  }, []);
 
   const totalPlayCount = localGames.reduce((sum, g) => sum + g.playCount, 0);
   const highScore = Math.max(...localGames.map((g) => g.highScore));
